@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Priority Scan — Edge Impulse Object Detection</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#10141A;
+    --panel:#181D24;
+    --panel-2:#1E2530;
+    --line:#2A313C;
+    --text:#E8ECF1;
+    --muted:#7C8797;
+    --priority:#FFB020;
+    --priority-dim:#5A4520;
+    --secondary:#4FD1C5;
+    --danger:#FF5A5A;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:'IBM Plex Mono',monospace;}
+  .app{min-height:100vh;display:flex;flex-direction:column;}
+
+  header{
+    padding:18px 24px;
+    border-bottom:1px solid var(--line);
+    display:flex;align-items:center;justify-content:space-between;
+    gap:12px;flex-wrap:wrap;
+  }
+  .brand{
+    font-family:'Oswald',sans-serif;
+    font-weight:600;
+    letter-spacing:0.08em;
+    font-size:20px;
+    text-transform:uppercase;
+    display:flex;align-items:center;gap:10px;
+  }
+  .brand small{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:11px;color:var(--muted);letter-spacing:0.05em;font-weight:400;text-transform:none;
+  }
+  .status{
+    display:flex;align-items:center;gap:8px;
+    font-size:12px;letter-spacing:0.1em;text-transform:uppercase;color:var(--muted);
+  }
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--danger);}
+  .dot.live{background:var(--priority);box-shadow:0 0 0 3px var(--priority-dim);animation:pulse 1.6s infinite;}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.45;}}
+
+  main{ flex:1;display:flex;gap:0;flex-wrap:wrap; }
+
+  .viewport{
+    position:relative;flex:1 1 560px;min-width:320px;
+    background:#000;display:flex;align-items:center;justify-content:center;
+    overflow:hidden;
+  }
+  .stage{position:relative;width:100%;max-width:720px;aspect-ratio:1/1;}
+  canvas{position:absolute;top:0;left:0;width:100%;height:100%;}
+
+  .dropzone{
+    position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:14px;text-align:center;padding:32px;cursor:pointer;
+    border:2px dashed var(--line);margin:16px;border-radius:12px;
+    transition:border-color .15s, background .15s;
+  }
+  .dropzone.dragover{border-color:var(--priority);background:rgba(255,176,32,0.06);}
+  .dropzone .icon{font-size:34px;opacity:0.5;}
+  .dropzone h3{font-family:'Oswald',sans-serif;text-transform:uppercase;letter-spacing:0.05em;margin:0;font-size:18px;color:var(--text);}
+  .dropzone p{margin:0;font-size:12px;color:var(--muted);line-height:1.6;max-width:320px;}
+  .dropzone kbd{background:var(--panel-2);border:1px solid var(--line);border-radius:4px;padding:2px 6px;color:var(--secondary);}
+
+  .corner-frame span{position:absolute;width:22px;height:22px;border-color:var(--muted);opacity:0.6;pointer-events:none;}
+  .corner-frame .tl{top:10px;left:10px;border-top:2px solid;border-left:2px solid;}
+  .corner-frame .tr{top:10px;right:10px;border-top:2px solid;border-right:2px solid;}
+  .corner-frame .bl{bottom:10px;left:10px;border-bottom:2px solid;border-left:2px solid;}
+  .corner-frame .br{bottom:10px;right:10px;border-bottom:2px solid;border-right:2px solid;}
+
+  aside.panel{ flex:0 0 340px;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column; }
+
+  .priority-block{ padding:22px 22px 18px;border-bottom:1px solid var(--line); }
+  .eyebrow{ font-size:11px;letter-spacing:0.18em;color:var(--priority);text-transform:uppercase;font-weight:600;margin-bottom:10px; }
+  .priority-label{
+    font-family:'Oswald',sans-serif;font-weight:700;font-size:34px;letter-spacing:0.01em;
+    text-transform:uppercase;line-height:1.05;min-height:1.1em;color:var(--text);
+  }
+  .priority-label.empty{color:var(--muted);font-size:20px;font-weight:500;text-transform:none;}
+  .conf-row{display:flex;align-items:baseline;gap:10px;margin-top:10px;}
+  .conf-value{font-size:28px;font-weight:600;color:var(--priority);}
+  .conf-bar{flex:1;height:8px;background:var(--panel-2);border-radius:4px;overflow:hidden;border:1px solid var(--line);}
+  .conf-fill{height:100%;background:var(--priority);width:0%;transition:width .2s ease;}
+
+  .list-head{ padding:14px 22px 8px;font-size:11px;letter-spacing:0.14em;color:var(--muted);text-transform:uppercase; }
+  .detections{list-style:none;margin:0;padding:0 22px 12px;overflow-y:auto;flex:1;}
+  .detections li{ display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px; }
+  .detections li:last-child{border-bottom:none;}
+  .det-name{color:var(--secondary);text-transform:uppercase;letter-spacing:0.03em;}
+  .det-val{color:var(--muted);}
+  .empty-row{color:var(--muted);font-size:12px;padding:10px 0;}
+
+  .again-btn{
+    margin:12px 22px 22px;background:var(--panel-2);color:var(--text);border:1px solid var(--line);
+    padding:10px 14px;font-family:'IBM Plex Mono',monospace;font-weight:500;border-radius:6px;cursor:pointer;
+    letter-spacing:0.03em;font-size:12px;
+  }
+  .again-btn:hover{border-color:var(--priority);color:var(--priority);}
+
+  footer{ border-top:1px solid var(--line);padding:12px 24px;font-size:11px;color:var(--muted);
+    display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap; }
+
+  .setup{
+    position:fixed;inset:0;background:rgba(10,12,15,0.92);display:flex;align-items:center;justify-content:center;
+    padding:24px;z-index:50;
+  }
+  .setup-card{ max-width:560px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:28px 30px; }
+  .setup-card h2{font-family:'Oswald',sans-serif;text-transform:uppercase;letter-spacing:0.05em;margin-top:0;color:var(--priority);font-size:20px;}
+  .setup-card ol{padding-left:20px;line-height:1.7;font-size:13px;color:var(--text);}
+  .setup-card code{background:var(--panel-2);padding:2px 6px;border-radius:4px;color:var(--secondary);}
+  .btn{ margin-top:16px;background:var(--priority);color:#1A1300;border:none;padding:10px 18px;
+    font-family:'IBM Plex Mono',monospace;font-weight:600;border-radius:6px;cursor:pointer;letter-spacing:0.04em; }
+  .hint{font-size:11px;color:var(--muted);margin-top:14px;}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div class="brand">Priority Scan <small>edge impulse · image detection</small></div>
+    <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">Waiting for model</span></div>
+  </header>
+
+  <main>
+    <div class="viewport">
+      <div class="stage" id="stage">
+        <canvas id="imgCanvas"></canvas>
+        <canvas id="overlay"></canvas>
+        <div class="corner-frame">
+          <span class="tl"></span><span class="tr"></span><span class="bl"></span><span class="br"></span>
+        </div>
+        <div class="dropzone" id="dropzone">
+          <div class="icon">⌗</div>
+          <h3>Add an image</h3>
+          <p>Paste one with <kbd>Ctrl</kbd>+<kbd>V</kbd> (or <kbd>⌘</kbd>+<kbd>V</kbd>), drag a file in, or click to browse.</p>
+        </div>
+        <input type="file" id="fileInput" accept="image/*" style="display:none">
+      </div>
+    </div>
+
+    <aside class="panel">
+      <div class="priority-block">
+        <div class="eyebrow">Priority Target</div>
+        <div class="priority-label empty" id="priorityLabel">No image yet</div>
+        <div class="conf-row">
+          <div class="conf-value" id="priorityConf">—</div>
+          <div class="conf-bar"><div class="conf-fill" id="priorityBar"></div></div>
+        </div>
+      </div>
+      <div class="list-head">All detections in this image</div>
+      <ul class="detections" id="detList">
+        <li class="empty-row">Nothing detected yet.</li>
+      </ul>
+      <button class="again-btn" id="againBtn">Paste / choose another image</button>
+    </aside>
+  </main>
+
+  <footer>
+    <span>Highest-confidence detection is ranked #1 and shown as the priority target.</span>
+    <span id="fps"></span>
+  </footer>
+</div>
+
+<div class="setup" id="setupOverlay">
+  <div class="setup-card">
+    <h2>Add your model files</h2>
+    <p style="font-size:13px;line-height:1.6;">This page expects your Edge Impulse <strong>WebAssembly</strong> deployment sitting next to it.</p>
+    <ol>
+      <li>In Edge Impulse Studio, open your project → <strong>Deployment</strong>.</li>
+      <li>Choose <strong>WebAssembly (browser, SIMD)</strong> as the build target and click <strong>Build</strong>.</li>
+      <li>Unzip the download. You'll get three files: <code>edge-impulse-standalone.js</code>, <code>edge-impulse-standalone.wasm</code>, and <code>run-impulse.js</code>.</li>
+      <li>Copy all three files into this same folder, next to <code>index.html</code> (don't rename them).</li>
+      <li>Reload this page. Serve it over <code>http://</code> or <code>https://</code> — opening the file directly (<code>file://</code>) will not work because of the <code>.wasm</code> MIME type.</li>
+    </ol>
+    <p class="hint">On GitHub Pages: push this folder (including all model files) to a repo and enable Pages — see README.md.</p>
+    <button class="btn" onclick="location.reload()">I've added the files — reload</button>
+  </div>
+</div>
+
+<script>
+  // edge-impulse-standalone.js (WASM engine) + run-impulse.js (defines EdgeImpulseClassifier)
+  // are expected alongside this file. Loaded dynamically, in order.
+  function loadScript(src){
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.onload = () => resolve(true);
+      s.onerror = () => reject(new Error('failed to load ' + src));
+      document.head.appendChild(s);
+    });
+  }
+  window.__modelScriptsPromise = loadScript('edge-impulse-standalone.js')
+    .then(() => loadScript('run-impulse.js'))
+    .then(() => { window.__eiLoaded = true; })
+    .catch((e) => { console.error(e); window.__eiLoaded = false; });
+</script>
+
+<script>
+const statusDot = document.getElementById('statusDot');
+const statusText = document.getElementById('statusText');
+const setupOverlay = document.getElementById('setupOverlay');
+const stage = document.getElementById('stage');
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+const imgCanvas = document.getElementById('imgCanvas');
+const ictx = imgCanvas.getContext('2d', { willReadFrequently: true });
+const overlay = document.getElementById('overlay');
+const octx = overlay.getContext('2d');
+const priorityLabel = document.getElementById('priorityLabel');
+const priorityConf = document.getElementById('priorityConf');
+const priorityBar = document.getElementById('priorityBar');
+const detList = document.getElementById('detList');
+const againBtn = document.getElementById('againBtn');
+
+let classifier = null;
+let modelW = 96, modelH = 96;
+let ready = false;
+
+function setStatus(text, live){
+  statusText.textContent = text;
+  statusDot.classList.toggle('live', !!live);
+}
+
+async function init(){
+  setStatus('Loading model…', false);
+  await window.__modelScriptsPromise;
+  if (window.__eiLoaded !== true || typeof EdgeImpulseClassifier === 'undefined'){
+    setupOverlay.style.display = 'flex';
+    setStatus('Model files missing', false);
+    return;
+  }
+  setupOverlay.style.display = 'none';
+
+  classifier = new EdgeImpulseClassifier();
+  await classifier.init();
+
+  try{
+    const props = classifier.getProperties();
+    if (props && props.input && props.input.width && props.input.height){
+      modelW = props.input.width;
+      modelH = props.input.height;
+    }
+  }catch(e){ /* fall back to defaults above */ }
+
+  imgCanvas.width = modelW;
+  imgCanvas.height = modelH;
+  overlay.width = modelW;
+  overlay.height = modelH;
+
+  ready = true;
+  setStatus('Ready — add an image', true);
+}
+
+// --- Getting an image in: paste, drag & drop, or click-to-browse ---
+
+function showDropzone(show){
+  dropzone.style.display = show ? 'flex' : 'none';
+}
+
+async function loadImageFromBlob(blob){
+  if (!ready){ return; }
+  const bitmap = await createImageBitmap(blob);
+  drawImageCover(bitmap);
+  showDropzone(false);
+  runDetection();
+}
+
+function drawImageCover(bitmap){
+  // Fill the model's square input, cropping the longer side (like CSS object-fit: cover)
+  const srcW = bitmap.width, srcH = bitmap.height;
+  const scale = Math.max(modelW / srcW, modelH / srcH);
+  const drawW = srcW * scale, drawH = srcH * scale;
+  const dx = (modelW - drawW) / 2, dy = (modelH - drawH) / 2;
+  ictx.clearRect(0, 0, modelW, modelH);
+  ictx.drawImage(bitmap, dx, dy, drawW, drawH);
+}
+
+document.addEventListener('paste', (e) => {
+  const items = e.clipboardData && e.clipboardData.items;
+  if (!items) return;
+  for (const item of items){
+    if (item.type && item.type.startsWith('image/')){
+      const blob = item.getAsFile();
+      if (blob) loadImageFromBlob(blob);
+      e.preventDefault();
+      return;
+    }
+  }
+});
+
+dropzone.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', () => {
+  if (fileInput.files && fileInput.files[0]) loadImageFromBlob(fileInput.files[0]);
+});
+
+['dragenter', 'dragover'].forEach(evt =>
+  dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.add('dragover'); })
+);
+['dragleave', 'drop'].forEach(evt =>
+  dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.remove('dragover'); })
+);
+dropzone.addEventListener('drop', (e) => {
+  const file = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (file) loadImageFromBlob(file);
+});
+
+againBtn.addEventListener('click', () => {
+  ictx.clearRect(0, 0, modelW, modelH);
+  octx.clearRect(0, 0, modelW, modelH);
+  priorityLabel.textContent = 'No image yet';
+  priorityLabel.classList.add('empty');
+  priorityConf.textContent = '—';
+  priorityBar.style.width = '0%';
+  detList.innerHTML = '<li class="empty-row">Nothing detected yet.</li>';
+  showDropzone(true);
+  setStatus('Ready — add an image', true);
+});
+
+// --- Running the model on whatever is currently drawn in imgCanvas ---
+
+function getFeaturesFromCanvas(){
+  const { data } = ictx.getImageData(0, 0, modelW, modelH);
+  const features = new Array(modelW * modelH);
+  for (let i = 0, p = 0; i < data.length; i += 4, p++){
+    features[p] = (data[i] << 16) | (data[i + 1] << 8) | data[i + 2];
+  }
+  return features;
+}
+
+function runDetection(){
+  setStatus('Scanning…', true);
+  try{
+    const features = getFeaturesFromCanvas();
+    const res = classifier.classify(features);
+    const detections = (res && res.results) ? res.results : [];
+    renderResults(detections);
+    setStatus('Done', true);
+  }catch(err){
+    console.error('inference error', err);
+    setStatus('Inference error — see console', false);
+  }
+}
+
+function renderResults(results){
+  const sorted = [...results].sort((a, b) => b.value - a.value);
+  octx.clearRect(0, 0, overlay.width, overlay.height);
+
+  if (sorted.length === 0){
+    priorityLabel.textContent = 'No detection';
+    priorityLabel.classList.add('empty');
+    priorityConf.textContent = '—';
+    priorityBar.style.width = '0%';
+    detList.innerHTML = '<li class="empty-row">Nothing detected in this image.</li>';
+    return;
+  }
+
+  const top = sorted[0];
+  priorityLabel.textContent = top.label;
+  priorityLabel.classList.remove('empty');
+  priorityConf.textContent = Math.round(top.value * 100) + '%';
+  priorityBar.style.width = Math.round(top.value * 100) + '%';
+
+  detList.innerHTML = '';
+  sorted.forEach((det, idx) => {
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="det-name">${idx === 0 ? '★ ' : ''}${det.label}</span><span class="det-val">${Math.round(det.value * 100)}%</span>`;
+    detList.appendChild(li);
+
+    const isTop = idx === 0;
+    octx.strokeStyle = isTop ? '#FFB020' : 'rgba(79,209,197,0.65)';
+    octx.lineWidth = isTop ? 3 : 1.5;
+    octx.strokeRect(det.x, det.y, det.width, det.height);
+    if (isTop){
+      octx.fillStyle = '#FFB020';
+      octx.font = '600 11px IBM Plex Mono, monospace';
+      const tag = `${det.label} ${Math.round(det.value * 100)}%`;
+      const tw = octx.measureText(tag).width + 8;
+      octx.fillRect(det.x, Math.max(0, det.y - 16), tw, 16);
+      octx.fillStyle = '#1A1300';
+      octx.fillText(tag, det.x + 4, Math.max(11, det.y - 4));
+    }
+  });
+}
+
+window.addEventListener('load', () => { init(); });
+</script>
+
+</body>
+</html>
